@@ -1,0 +1,52 @@
+{
+  "name": "opencode-agy-orchestrator",
+  "version": "0.1.0",
+  "description": "Antigravity-style intra-session dual-model orchestrator plugin for OpenCode V2 (strong planner + fast executor with read-only Plan Mode and auto-review rollback)",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "opencode-v2",
+    "plugin",
+    "orchestrator",
+    "multi-model",
+    "plan-execute"
+  ],
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "module": "src/index.ts",
+  "main": "dist/index.js",
+  "exports": {
+    ".": {
+      "bun": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./rpc": "./src/rpc.ts",
+    "./tui": "./src/tui.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "test:tui": "bun --conditions=browser test test/tui.test.ts",
+    "build": "bun build src/index.ts --outdir dist --target node"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.0.3"
+  },
+  "devDependencies": {
+    "@opentui/core": "0.5.10",
+    "@opentui/solid": "0.5.10",
+    "@types/bun": "latest",
+    "solid-js": "1.9.4",
+    "typescript": "^5"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.5.10",
+    "@opentui/solid": ">=0.5.10",
+    "solid-js": ">=1.9.0"
+  }
+}
