@@ -675,167 +675,220 @@ export async function setupOrchestrator(
     }),
   )
 
-  // 6. Register `/orch` slash command
+  // 6. Register `/orch` and `/orch-*` slash commands so typing `/orch` shows autocomplete suggestions
+  const runOrchCommand = async (
+    input: {
+      sessionID: string
+      prompt: {
+        readonly text: string
+        readonly files?: ReadonlyArray<unknown>
+        readonly agents?: ReadonlyArray<unknown>
+        readonly skills?: ReadonlyArray<unknown>
+      }
+      delivery: "steer" | "queue"
+    },
+    forcedSub?: string,
+  ): Promise<void> => {
+    if (await isSkippedSession(input.sessionID)) {
+      throw new Error("Cannot run /orch inside a subagent session. Switch to the root session.")
+    }
+    const state = store.getOrCreate(input.sessionID)
+    const rawText = input.prompt.text.trim().replace(/^\/orch(?:-[a-z]+)?\b\s*/i, "")
+    const tokens = rawText.length > 0 ? rawText.split(/\s+/) : []
+    const sub = forcedSub ?? (rawText.length === 0 ? "status" : (tokens[0] ?? "").toLowerCase())
+    const args = forcedSub ? tokens : tokens.slice(1)
+    console.info(`[agy-orchestrator] /orch session=${input.sessionID} sub=${sub}`)
+
+    if (sub === "menu") {
+      if (rpcReg) {
+        await emitPick(input.sessionID, "menu")
+      } else {
+        await postSynthetic(input.sessionID, formatStatusReport(state, config))
+      }
+      return
+    }
+
+    if (sub === "status") {
+      const report = formatStatusReport(state, config)
+      await postSynthetic(input.sessionID, report)
+      await emitPick(input.sessionID, "status")
+      await emitNotice(
+        "AGY Orchestrator",
+        `${state.enabled ? state.phase.toUpperCase() : "OFF"} | Plan=${formatModelRef(state.plannerModel)} | Exec=${formatModelRef(state.executorModel)}`,
+        "info",
+      )
+      return
+    }
+
+    if (sub === "on") {
+      state.enabled = true
+      state.phase = "plan"
+      state.consecutiveFailures = 0
+      state.executionSteps = 0
+      await ensureDefaultPlanner(input.sessionID, state)
+      await switchSessionModel(state, state.plannerModel)
+      await postSynthetic(input.sessionID, formatStatusReport(state, config))
+      await emitNotice(
+        "AGY Orchestrator",
+        `Enabled (Plan=${formatModelRef(state.plannerModel)}, Exec=${formatModelRef(state.executorModel)})`,
+        "success",
+      )
+      return
+    }
+
+    if (sub === "off") {
+      state.enabled = false
+      const restore = state.phase === "execute" ? state.plannerModel : undefined
+      state.phase = "plan"
+      state.pendingReviewReason = undefined
+      state.pendingReviewNote = undefined
+      await switchSessionModel(state, restore)
+      await emitState(state)
+      await postSynthetic(input.sessionID, formatStatusReport(state, config))
+      await emitNotice("AGY Orchestrator", "Disabled.", "info")
+      return
+    }
+
+    if (sub === "pick") {
+      await emitPick(input.sessionID, "both")
+      return
+    }
+
+    if (sub === "models") {
+      if (args.length === 0) {
+        if (rpcReg) {
+          await emitPick(input.sessionID, "both")
+        } else {
+          await postSynthetic(
+            input.sessionID,
+            "Usage: /orch-models <provider/planner-model> <provider/executor-model>",
+          )
+        }
+        return
+      }
+      if (args.length < 2) {
+        throw new Error("Usage: /orch-models <provider/planner-model> <provider/executor-model>")
+      }
+      state.plannerModel = parseModelRef(args[0]!)
+      state.executorModel = parseModelRef(args[1]!)
+      state.modelMismatch = false
+      writeSavedModels(stateFilePath, {
+        planner: state.plannerModel,
+        executor: state.executorModel,
+      })
+      if (state.enabled) {
+        const target = state.phase === "plan" ? state.plannerModel : state.executorModel
+        await switchSessionModel(state, target)
+      } else {
+        await emitState(state)
+      }
+      await postSynthetic(input.sessionID, formatStatusReport(state, config))
+      await emitNotice(
+        "AGY Orchestrator",
+        `Models updated: plan=${formatModelRef(state.plannerModel)}, exec=${formatModelRef(state.executorModel)}`,
+        "success",
+      )
+      return
+    }
+
+    if (sub === "planner" || sub === "executor") {
+      if (args.length === 0) {
+        if (rpcReg) {
+          await emitPick(input.sessionID, sub)
+        } else {
+          await postSynthetic(input.sessionID, `Usage: /orch-${sub} <provider/model>`)
+        }
+        return
+      }
+      const parsed = parseModelRef(args[0]!)
+      if (sub === "planner") state.plannerModel = parsed
+      else state.executorModel = parsed
+      writeSavedModels(stateFilePath, {
+        planner: state.plannerModel,
+        executor: state.executorModel,
+      })
+      if (
+        state.enabled &&
+        ((sub === "planner" && state.phase === "plan") ||
+          (sub === "executor" && state.phase === "execute"))
+      ) {
+        await switchSessionModel(state, parsed)
+      } else {
+        await emitState(state)
+      }
+      await postSynthetic(input.sessionID, formatStatusReport(state, config))
+      return
+    }
+
+    if (sub === "plan" || sub === "exec") {
+      state.enabled = true
+      state.phase = sub === "plan" ? "plan" : "execute"
+      const target = state.phase === "plan" ? state.plannerModel : state.executorModel
+      await switchSessionModel(state, target)
+      await postSynthetic(input.sessionID, formatStatusReport(state, config))
+      return
+    }
+
+    // Otherwise treat `/orch <goal>` as a direct orchestrated task kickoff.
+    state.enabled = true
+    state.phase = "plan"
+    state.consecutiveFailures = 0
+    state.executionSteps = 0
+    await ensureDefaultPlanner(input.sessionID, state)
+    await switchSessionModel(state, state.plannerModel)
+
+    const payload: Record<string, unknown> = {
+      sessionID: input.sessionID,
+      text: rawText,
+      delivery: input.delivery,
+    }
+    if (input.prompt.files && input.prompt.files.length > 0) payload.files = input.prompt.files
+    if (input.prompt.agents && input.prompt.agents.length > 0) payload.agents = input.prompt.agents
+    if (input.prompt.skills && input.prompt.skills.length > 0) payload.skills = input.prompt.skills
+    await ctx.session.prompt(payload)
+  }
+
   disposables.push(
     await ctx.command.transform((editor) => {
       editor.add({
         name: "orch",
-        description:
-          "Dual-model Orchestrator menu (on | off | status | models | planner | executor | <goal>)",
-        execute: async (input) => {
-          if (await isSkippedSession(input.sessionID)) {
-            throw new Error("Cannot run /orch inside a subagent session. Switch to the root session.")
-          }
-          const state = store.getOrCreate(input.sessionID)
-          const rawText = input.prompt.text.trim().replace(/^\/orch\b\s*/i, "")
-          const tokens = rawText.length > 0 ? rawText.split(/\s+/) : []
-          const sub = (tokens[0] ?? "").toLowerCase()
-          console.info(`[agy-orchestrator] /orch session=${input.sessionID} sub=${sub || "menu"}`)
-
-          if (rawText.length === 0 || sub === "menu") {
-            if (rpcReg) {
-              await emitPick(input.sessionID, "menu")
-            } else {
-              await postSynthetic(input.sessionID, formatStatusReport(state, config))
-            }
-            return
-          }
-
-          if (sub === "status") {
-            const report = formatStatusReport(state, config)
-            await postSynthetic(input.sessionID, report)
-            await emitPick(input.sessionID, "status")
-            await emitNotice(
-              "AGY Orchestrator",
-              `${state.enabled ? state.phase.toUpperCase() : "OFF"} | Plan=${formatModelRef(state.plannerModel)} | Exec=${formatModelRef(state.executorModel)}`,
-              "info",
-            )
-            return
-          }
-
-          if (sub === "on") {
-            state.enabled = true
-            state.phase = "plan"
-            state.consecutiveFailures = 0
-            state.executionSteps = 0
-            await ensureDefaultPlanner(input.sessionID, state)
-            await switchSessionModel(state, state.plannerModel)
-            await postSynthetic(input.sessionID, formatStatusReport(state, config))
-            await emitNotice(
-              "AGY Orchestrator",
-              `Enabled (Plan=${formatModelRef(state.plannerModel)}, Exec=${formatModelRef(state.executorModel)})`,
-              "success",
-            )
-            return
-          }
-
-          if (sub === "off") {
-            state.enabled = false
-            const restore = state.phase === "execute" ? state.plannerModel : undefined
-            state.phase = "plan"
-            state.pendingReviewReason = undefined
-            state.pendingReviewNote = undefined
-            await switchSessionModel(state, restore)
-            await emitState(state)
-            await postSynthetic(input.sessionID, formatStatusReport(state, config))
-            await emitNotice("AGY Orchestrator", "Disabled.", "info")
-            return
-          }
-
-          if (sub === "pick") {
-            await emitPick(input.sessionID, "both")
-            return
-          }
-
-          if (sub === "models") {
-            if (tokens.length === 1) {
-              if (rpcReg) {
-                await emitPick(input.sessionID, "both")
-              } else {
-                await postSynthetic(
-                  input.sessionID,
-                  "Usage: /orch models <provider/planner-model> <provider/executor-model>",
-                )
-              }
-              return
-            }
-            if (tokens.length < 3) {
-              throw new Error("Usage: /orch models <provider/planner-model> <provider/executor-model>")
-            }
-            state.plannerModel = parseModelRef(tokens[1]!)
-            state.executorModel = parseModelRef(tokens[2]!)
-            state.modelMismatch = false
-            writeSavedModels(stateFilePath, {
-              planner: state.plannerModel,
-              executor: state.executorModel,
-            })
-            if (state.enabled) {
-              const target = state.phase === "plan" ? state.plannerModel : state.executorModel
-              await switchSessionModel(state, target)
-            } else {
-              await emitState(state)
-            }
-            await postSynthetic(input.sessionID, formatStatusReport(state, config))
-            await emitNotice(
-              "AGY Orchestrator",
-              `Models updated: plan=${formatModelRef(state.plannerModel)}, exec=${formatModelRef(state.executorModel)}`,
-              "success",
-            )
-            return
-          }
-
-          if (sub === "planner" || sub === "executor") {
-            if (tokens.length === 1) {
-              if (rpcReg) {
-                await emitPick(input.sessionID, sub)
-              } else {
-                await postSynthetic(input.sessionID, `Usage: /orch ${sub} <provider/model>`)
-              }
-              return
-            }
-            const parsed = parseModelRef(tokens[1]!)
-            if (sub === "planner") state.plannerModel = parsed
-            else state.executorModel = parsed
-            writeSavedModels(stateFilePath, {
-              planner: state.plannerModel,
-              executor: state.executorModel,
-            })
-            if (state.enabled && ((sub === "planner" && state.phase === "plan") || (sub === "executor" && state.phase === "execute"))) {
-              await switchSessionModel(state, parsed)
-            } else {
-              await emitState(state)
-            }
-            await postSynthetic(input.sessionID, formatStatusReport(state, config))
-            return
-          }
-
-          if (sub === "plan" || sub === "exec") {
-            state.enabled = true
-            state.phase = sub === "plan" ? "plan" : "execute"
-            const target = state.phase === "plan" ? state.plannerModel : state.executorModel
-            await switchSessionModel(state, target)
-            await postSynthetic(input.sessionID, formatStatusReport(state, config))
-            return
-          }
-
-          // Otherwise treat `/orch <goal>` as a direct orchestrated task kickoff.
-          state.enabled = true
-          state.phase = "plan"
-          state.consecutiveFailures = 0
-          state.executionSteps = 0
-          await ensureDefaultPlanner(input.sessionID, state)
-          await switchSessionModel(state, state.plannerModel)
-
-          const payload: Record<string, unknown> = {
-            sessionID: input.sessionID,
-            text: rawText,
-            delivery: input.delivery,
-          }
-          if (input.prompt.files && input.prompt.files.length > 0) payload.files = input.prompt.files
-          if (input.prompt.agents && input.prompt.agents.length > 0) payload.agents = input.prompt.agents
-          if (input.prompt.skills && input.prompt.skills.length > 0) payload.skills = input.prompt.skills
-          await ctx.session.prompt(payload)
-        },
+        description: "Start an orchestrated task (/orch <goal>) or show status",
+        execute: (input) => runOrchCommand(input),
+      })
+      editor.add({
+        name: "orch-on",
+        description: "Enable dual-model Orchestrator (Plan -> Execute)",
+        execute: (input) => runOrchCommand(input, "on"),
+      })
+      editor.add({
+        name: "orch-off",
+        description: "Disable dual-model Orchestrator",
+        execute: (input) => runOrchCommand(input, "off"),
+      })
+      editor.add({
+        name: "orch-models",
+        description: "Pick Planner & Executor models (or pass <planner> <executor>)",
+        execute: (input) => runOrchCommand(input, "models"),
+      })
+      editor.add({
+        name: "orch-planner",
+        description: "Pick Planner model (strong brain)",
+        execute: (input) => runOrchCommand(input, "planner"),
+      })
+      editor.add({
+        name: "orch-executor",
+        description: "Pick Executor model (fast hands)",
+        execute: (input) => runOrchCommand(input, "executor"),
+      })
+      editor.add({
+        name: "orch-status",
+        description: "Show Orchestrator status & observed models",
+        execute: (input) => runOrchCommand(input, "status"),
+      })
+      editor.add({
+        name: "orch-menu",
+        description: "Open interactive Orchestrator control menu",
+        execute: (input) => runOrchCommand(input, "menu"),
       })
     }),
   )

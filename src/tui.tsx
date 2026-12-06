@@ -611,7 +611,6 @@ export default Plugin.define({
               description: "Toggle orchestration, pick Planner/Executor models, or inspect status",
               group: "AGY Orchestrator",
               palette: true,
-              slash: { name: "orch-menu" },
               run: () => {
                 const sid = resolveSessionID()
                 if (sid) void openMenu(sid)
@@ -623,7 +622,6 @@ export default Plugin.define({
               description: "Interactively choose Planner (brain) and Executor (hands) models",
               group: "AGY Orchestrator",
               palette: true,
-              slash: { name: "orch-models" },
               run: () => {
                 const sid = resolveSessionID()
                 if (sid) void pickModels(sid, "both")
@@ -635,7 +633,6 @@ export default Plugin.define({
               description: "Choose the Planner model for Plan Mode",
               group: "AGY Orchestrator",
               palette: true,
-              slash: { name: "orch-planner" },
               run: () => {
                 const sid = resolveSessionID()
                 if (sid) void pickModels(sid, "planner")
@@ -647,7 +644,6 @@ export default Plugin.define({
               description: "Choose the Executor model for Execute Mode",
               group: "AGY Orchestrator",
               palette: true,
-              slash: { name: "orch-executor" },
               run: () => {
                 const sid = resolveSessionID()
                 if (sid) void pickModels(sid, "executor")

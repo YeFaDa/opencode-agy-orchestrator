@@ -68,7 +68,7 @@ export function formatStatusReport(
     )
   }
   lines.push(
-    "Commands: /orch on | /orch off | /orch status | /orch models | /orch planner | /orch executor | /orch <goal>",
+    "Commands: /orch-on | /orch-off | /orch-models | /orch-planner | /orch-executor | /orch-status | /orch-menu | /orch <goal>",
   )
   return lines.join("\n")
 }
