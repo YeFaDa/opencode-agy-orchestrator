@@ -432,24 +432,15 @@ describe("setupOrchestrator", () => {
         model: "ly/gpt-6.1-sol:high",
       })
 
-      expect(Array.from(h.commands.keys())).toEqual([
-        "orch",
-        "orch-on",
-        "orch-off",
-        "orch-models",
-        "orch-planner",
-        "orch-executor",
-        "orch-status",
-        "orch-menu",
-      ])
+      expect(Array.from(h.commands.keys())).toEqual(["orch", "orch-menu"])
 
       const orch = h.commands.get("orch")!
       await orch.execute({ sessionID: "ses_pick", prompt: { text: "" }, delivery: "queue" })
       await h.commands.get("orch-menu")!.execute({ sessionID: "ses_pick", prompt: { text: "" }, delivery: "queue" })
-      await h.commands.get("orch-status")!.execute({ sessionID: "ses_pick", prompt: { text: "" }, delivery: "queue" })
-      await h.commands.get("orch-models")!.execute({ sessionID: "ses_pick", prompt: { text: "" }, delivery: "queue" })
-      await h.commands.get("orch-planner")!.execute({ sessionID: "ses_pick", prompt: { text: "" }, delivery: "queue" })
-      await h.commands.get("orch-executor")!.execute({ sessionID: "ses_pick", prompt: { text: "" }, delivery: "queue" })
+      await orch.execute({ sessionID: "ses_pick", prompt: { text: "status" }, delivery: "queue" })
+      await orch.execute({ sessionID: "ses_pick", prompt: { text: "models" }, delivery: "queue" })
+      await orch.execute({ sessionID: "ses_pick", prompt: { text: "planner" }, delivery: "queue" })
+      await orch.execute({ sessionID: "ses_pick", prompt: { text: "executor" }, delivery: "queue" })
       await orch.execute({ sessionID: "ses_pick", prompt: { text: "pick" }, delivery: "queue" })
 
       const picks = h.rpcEvents.filter((e) => e.name === "pick").map((e) => e.data)

@@ -45,12 +45,10 @@ And in `cli.json` (for the TUI footer & interactive dialogs):
 
 ## Commands
 
-Typing `/orch` in OpenCode shows all available commands in the slash autocomplete popup:
-
-- `/orch-on` / `/orch-off` — enable or disable orchestration for the current session
-- `/orch-models` — interactively pick both Planner & Executor models (and thinking variants), or pass `<planner> <executor>`
-- `/orch-planner` / `/orch-executor` — interactively pick one model (or pass `<provider/model[:variant]>`)
-- `/orch-status` (or bare `/orch`) — show detailed status modal (active phase, configured/observed models, switch count)
+- `/orch on` / `/orch off` — enable or disable orchestration for the current session
+- `/orch models` — interactively pick both Planner & Executor models (and thinking variants), or pass `/orch models <planner> <executor>`
+- `/orch planner` / `/orch executor` — interactively pick one model (or pass `<provider/model[:variant]>`)
+- `/orch status` (or bare `/orch`) — show detailed status modal (active phase, configured/observed models, switch count)
 - `/orch-menu` — open the interactive control menu
 - `/orch <goal>` — enable Plan Mode and start an orchestrated task
 

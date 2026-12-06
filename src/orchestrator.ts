@@ -852,38 +852,8 @@ export async function setupOrchestrator(
     await ctx.command.transform((editor) => {
       editor.add({
         name: "orch",
-        description: "Start an orchestrated task (/orch <goal>) or show status",
+        description: "Orchestrator: on | off | models | planner | executor | status | <goal>",
         execute: (input) => runOrchCommand(input),
-      })
-      editor.add({
-        name: "orch-on",
-        description: "Enable dual-model Orchestrator (Plan -> Execute)",
-        execute: (input) => runOrchCommand(input, "on"),
-      })
-      editor.add({
-        name: "orch-off",
-        description: "Disable dual-model Orchestrator",
-        execute: (input) => runOrchCommand(input, "off"),
-      })
-      editor.add({
-        name: "orch-models",
-        description: "Pick Planner & Executor models (or pass <planner> <executor>)",
-        execute: (input) => runOrchCommand(input, "models"),
-      })
-      editor.add({
-        name: "orch-planner",
-        description: "Pick Planner model (strong brain)",
-        execute: (input) => runOrchCommand(input, "planner"),
-      })
-      editor.add({
-        name: "orch-executor",
-        description: "Pick Executor model (fast hands)",
-        execute: (input) => runOrchCommand(input, "executor"),
-      })
-      editor.add({
-        name: "orch-status",
-        description: "Show Orchestrator status & observed models",
-        execute: (input) => runOrchCommand(input, "status"),
       })
       editor.add({
         name: "orch-menu",
