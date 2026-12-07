@@ -10,7 +10,7 @@ Antigravity-style **vertical dual-model orchestrator** plugin for OpenCode V2: s
   - `/orch status` displays a detailed status modal (plus toast & synthetic context).
 - **Dual-model TUI footer + two-step model/variant picker**:
   - When enabled, `prompt.footer.status` renders `[ORCH] ▸Plan:<model[:variant]> | Exec:<model[:variant]>`.
-  - Clicking `Plan:` or `Exec:` (or running `/orch models`, `/orch planner`, `/orch executor`) opens OpenCode's native model selector followed by thinking/variant selection (`low` / `medium` / `high` / etc.), and persists choices to `~/.config/opencode/agy-orchestrator.json`.
+  - Clicking `Plan:` or `Exec:` (or running `/orch models`, `/orch planner`, `/orch executor`) opens OpenCode's native model selector followed by thinking/variant selection (`low` / `medium` / `high` / etc.), and persists both model choices and the on/off toggle (`/orch on`, `/orch off`, or `/orch` menu) to `~/.config/opencode/agy-orchestrator.json`.
 - **Three safety guardrails**:
   1. Write tools (`edit`, `write`, `patch`, `delete_file`, etc.) are hidden and hard-blocked during Plan Mode.
   2. `enter_plan_mode({ report })` lets the fast Executor hand control back cleanly when blocked or needing a design decision.

@@ -314,6 +314,7 @@ export async function setupOrchestrator(
           const sessionID = input.sessionID ?? ""
           const state = store.getOrCreate(sessionID)
           let modelsChanged = false
+          let enabledChanged = false
           if (typeof input.planner === "string" && input.planner.trim().length > 0) {
             state.plannerModel = parseModelRef(input.planner)
             modelsChanged = true
@@ -324,12 +325,14 @@ export async function setupOrchestrator(
           }
           if (input.enable === true) {
             state.enabled = true
+            enabledChanged = true
             state.consecutiveFailures = 0
             state.executionSteps = 0
             await ensureDefaultPlanner(sessionID, state)
           } else if (input.enable === false) {
             const restore = state.phase === "execute" ? state.plannerModel : undefined
             state.enabled = false
+            enabledChanged = true
             state.phase = "plan"
             state.pendingReviewReason = undefined
             state.pendingReviewNote = undefined
@@ -347,11 +350,13 @@ export async function setupOrchestrator(
             }
           }
           state.modelMismatch = false
-          if (modelsChanged) {
-            writeSavedModels(stateFilePath, {
-              planner: state.plannerModel,
-              executor: state.executorModel,
-            })
+          if (modelsChanged || enabledChanged) {
+            const update = {
+              ...(modelsChanged ? { planner: state.plannerModel, executor: state.executorModel } : {}),
+              ...(enabledChanged ? { enabled: state.enabled } : {}),
+            }
+            store.setDefaults(update)
+            writeSavedModels(stateFilePath, update)
           }
           if (state.enabled) {
             const target = state.phase === "plan" ? state.plannerModel : state.executorModel
@@ -725,6 +730,8 @@ export async function setupOrchestrator(
       state.phase = "plan"
       state.consecutiveFailures = 0
       state.executionSteps = 0
+      store.setDefaults({ enabled: true })
+      writeSavedModels(stateFilePath, { enabled: true })
       await ensureDefaultPlanner(input.sessionID, state)
       await switchSessionModel(state, state.plannerModel)
       await postSynthetic(input.sessionID, formatStatusReport(state, config))
@@ -742,6 +749,8 @@ export async function setupOrchestrator(
       state.phase = "plan"
       state.pendingReviewReason = undefined
       state.pendingReviewNote = undefined
+      store.setDefaults({ enabled: false })
+      writeSavedModels(stateFilePath, { enabled: false })
       await switchSessionModel(state, restore)
       await emitState(state)
       await postSynthetic(input.sessionID, formatStatusReport(state, config))
@@ -772,6 +781,10 @@ export async function setupOrchestrator(
       state.plannerModel = parseModelRef(args[0]!)
       state.executorModel = parseModelRef(args[1]!)
       state.modelMismatch = false
+      store.setDefaults({
+        planner: state.plannerModel,
+        executor: state.executorModel,
+      })
       writeSavedModels(stateFilePath, {
         planner: state.plannerModel,
         executor: state.executorModel,
@@ -803,6 +816,10 @@ export async function setupOrchestrator(
       const parsed = parseModelRef(args[0]!)
       if (sub === "planner") state.plannerModel = parsed
       else state.executorModel = parsed
+      store.setDefaults({
+        planner: state.plannerModel,
+        executor: state.executorModel,
+      })
       writeSavedModels(stateFilePath, {
         planner: state.plannerModel,
         executor: state.executorModel,

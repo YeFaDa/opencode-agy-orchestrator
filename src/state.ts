@@ -34,8 +34,28 @@ export interface SessionOrchestratorState {
 export class OrchestratorStore {
   private readonly sessions = new Map<string, SessionOrchestratorState>()
   private readonly subagentCache = new Map<string, boolean>()
+  private defaultEnabled: boolean
+  private defaultPlanner?: ModelRef
+  private defaultExecutor?: ModelRef
 
-  constructor(private readonly config: OrchestratorConfig) {}
+  constructor(private readonly config: OrchestratorConfig) {
+    this.defaultEnabled = config.enabledByDefault
+    this.defaultPlanner = config.planner
+    this.defaultExecutor = config.executor
+  }
+
+  /** Update default enabled/model values applied to newly created sessions. */
+  setDefaults(update: { enabled?: boolean; planner?: ModelRef; executor?: ModelRef }): void {
+    if (typeof update.enabled === "boolean") {
+      this.defaultEnabled = update.enabled
+    }
+    if (update.planner !== undefined) {
+      this.defaultPlanner = update.planner
+    }
+    if (update.executor !== undefined) {
+      this.defaultExecutor = update.executor
+    }
+  }
 
   /** Get or initialize state for `sessionID`. */
   getOrCreate(sessionID: string): SessionOrchestratorState {
@@ -43,10 +63,10 @@ export class OrchestratorStore {
     if (existing) return existing
     const created: SessionOrchestratorState = {
       sessionID,
-      enabled: this.config.enabledByDefault,
+      enabled: this.defaultEnabled,
       phase: "plan",
-      plannerModel: this.config.planner,
-      executorModel: this.config.executor,
+      plannerModel: this.defaultPlanner,
+      executorModel: this.defaultExecutor,
       consecutiveFailures: 0,
       executionSteps: 0,
       switchCount: 0,

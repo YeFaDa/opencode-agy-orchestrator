@@ -66,7 +66,7 @@ describe("config", () => {
     expect(cfg.writeTools.has("write")).toBe(true)
   })
 
-  test("readSavedModels/writeSavedModels round-trip and saved overrides options", () => {
+  test("readSavedModels/writeSavedModels round-trip, partial merge, and saved overrides options", () => {
     const filePath = join(tmpdir(), `agy-orch-test-${Date.now()}.json`)
     try {
       expect(readSavedModels(filePath)).toEqual({})
@@ -74,18 +74,31 @@ describe("config", () => {
         planner: parseModelRef("ly/gpt-6.1-sol"),
         executor: parseModelRef("google/gemini-flash"),
       })
+      writeSavedModels(filePath, { enabled: true })
       const saved = readSavedModels(filePath)
       expect(saved).toEqual({
         planner: "ly/gpt-6.1-sol",
         executor: "google/gemini-flash",
+        enabled: true,
+      })
+      writeSavedModels(filePath, { enabled: false })
+      expect(readSavedModels(filePath)).toEqual({
+        planner: "ly/gpt-6.1-sol",
+        executor: "google/gemini-flash",
+        enabled: false,
       })
       const cfg = loadConfig(
-        { planner: "anthropic/claude-opus-4", executor: "anthropic/claude-haiku-4" },
+        {
+          planner: "anthropic/claude-opus-4",
+          executor: "anthropic/claude-haiku-4",
+          enabledByDefault: true,
+        },
         {},
-        saved,
+        readSavedModels(filePath),
       )
       expect(cfg.planner).toEqual({ providerID: "ly", id: "gpt-6.1-sol" })
       expect(cfg.executor).toEqual({ providerID: "google", id: "gemini-flash" })
+      expect(cfg.enabledByDefault).toBe(false)
     } finally {
       rmSync(filePath, { force: true })
     }

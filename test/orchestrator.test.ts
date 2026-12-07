@@ -418,6 +418,7 @@ describe("setupOrchestrator", () => {
       expect(readSavedModels(stateFilePath)).toEqual({
         planner: "ly/gpt-6.1-sol:high",
         executor: "google/gemini-flash",
+        enabled: true,
       })
       expect(h.switchedModels.at(-1)).toEqual({
         sessionID: "ses_pick",
@@ -477,6 +478,11 @@ describe("setupOrchestrator", () => {
         id: "gpt-6.1-sol",
         variant: "high",
       })
+      expect(readSavedModels(stateFilePath)).toEqual({
+        planner: "ly/gpt-6.1-sol:high",
+        executor: "google/gemini-flash",
+        enabled: false,
+      })
 
       // Also verify `/orch on` with literal `/orch ` prefix and session.model + catalog fallback
       const h2 = createHarness(
@@ -509,6 +515,45 @@ describe("setupOrchestrator", () => {
       await handle2.dispose()
     } finally {
       await handle.dispose()
+      rmSync(stateFilePath, { force: true })
+    }
+  })
+
+  test("/orch on and /orch off persist enabled state across new sessions and restarts", async () => {
+    const stateFilePath = join(tmpdir(), `agy-orch-toggle-${Date.now()}.json`)
+    try {
+      const h1 = createHarness({ enabledByDefault: false })
+      const handle1 = await setupOrchestrator(h1.ctx, { stateFilePath })
+
+      await h1.commands.get("orch")!.execute({
+        sessionID: "ses_1",
+        prompt: { text: "/orch on" },
+        delivery: "queue",
+      })
+      expect(readSavedModels(stateFilePath).enabled).toBe(true)
+      expect(handle1.store.getOrCreate("ses_new_same_proc").enabled).toBe(true)
+      await handle1.dispose()
+
+      // Simulate restart with enabledByDefault=false: persisted enabled=true wins
+      const h2 = createHarness({ enabledByDefault: false })
+      const handle2 = await setupOrchestrator(h2.ctx, { stateFilePath })
+      expect(handle2.store.getOrCreate("ses_after_restart").enabled).toBe(true)
+
+      await h2.commands.get("orch")!.execute({
+        sessionID: "ses_after_restart",
+        prompt: { text: "/orch off" },
+        delivery: "queue",
+      })
+      expect(readSavedModels(stateFilePath).enabled).toBe(false)
+      expect(handle2.store.getOrCreate("ses_after_off").enabled).toBe(false)
+      await handle2.dispose()
+
+      // Simulate second restart: persisted enabled=false wins
+      const h3 = createHarness({ enabledByDefault: true })
+      const handle3 = await setupOrchestrator(h3.ctx, { stateFilePath })
+      expect(handle3.store.getOrCreate("ses_after_off_restart").enabled).toBe(false)
+      await handle3.dispose()
+    } finally {
       rmSync(stateFilePath, { force: true })
     }
   })

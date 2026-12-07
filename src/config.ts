@@ -9,10 +9,11 @@ export interface ModelRef {
   readonly variant?: string
 }
 
-/** Persisted interactive model selection stored on disk. */
+/** Persisted interactive model selection and toggle state stored on disk. */
 export interface SavedModels {
   readonly planner?: string
   readonly executor?: string
+  readonly enabled?: boolean
 }
 
 /** Resolved runtime configuration for the vertical orchestrator plugin. */
@@ -46,7 +47,7 @@ export function getDefaultStatePath(): string {
   return join(homedir(), ".config", "opencode", "agy-orchestrator.json")
 }
 
-/** Read saved planner/executor model selections from disk. Returns `{}` if missing or invalid. */
+/** Read saved planner/executor model selections and toggle state from disk. Returns `{}` if missing or invalid. */
 export function readSavedModels(filePath?: string | null): SavedModels {
   if (!filePath || !existsSync(filePath)) return {}
   try {
@@ -58,22 +59,28 @@ export function readSavedModels(filePath?: string | null): SavedModels {
       ...(typeof raw.executor === "string" && raw.executor.trim().length > 0
         ? { executor: raw.executor.trim() }
         : {}),
+      ...(typeof raw.enabled === "boolean" ? { enabled: raw.enabled } : {}),
     }
   } catch {
     return {}
   }
 }
 
-/** Persist interactive planner/executor model selections to disk. */
+/** Persist interactive planner/executor model selections and toggle state to disk. */
 export function writeSavedModels(
   filePath: string | null | undefined,
-  models: { planner?: ModelRef; executor?: ModelRef },
+  models: { planner?: ModelRef; executor?: ModelRef; enabled?: boolean },
 ): void {
   if (!filePath) return
   mkdirSync(dirname(filePath), { recursive: true })
+  const existing = readSavedModels(filePath)
+  const planner = models.planner ? formatModelRef(models.planner) : existing.planner
+  const executor = models.executor ? formatModelRef(models.executor) : existing.executor
+  const enabled = typeof models.enabled === "boolean" ? models.enabled : existing.enabled
   const payload: SavedModels = {
-    ...(models.planner ? { planner: formatModelRef(models.planner) } : {}),
-    ...(models.executor ? { executor: formatModelRef(models.executor) } : {}),
+    ...(planner ? { planner } : {}),
+    ...(executor ? { executor } : {}),
+    ...(typeof enabled === "boolean" ? { enabled } : {}),
   }
   writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8")
 }
@@ -187,7 +194,10 @@ export function loadConfig(
     coerceModelRef(saved.executor) ??
     coerceModelRef(options.executor) ??
     coerceModelRef(env.OPENCODE_ORCH_EXECUTOR)
-  const enabledByDefault = coerceBool(options.enabledByDefault, env.OPENCODE_ORCH_DEFAULT, false)
+  const enabledByDefault =
+    typeof saved.enabled === "boolean"
+      ? saved.enabled
+      : coerceBool(options.enabledByDefault, env.OPENCODE_ORCH_DEFAULT, false)
   const maxConsecutiveFailures = coerceNonNegInt(
     options.maxConsecutiveFailures,
     env.OPENCODE_ORCH_MAX_FAILURES,
